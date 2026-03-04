@@ -1,0 +1,194 @@
+import json
+import sqlite3
+from datetime import datetime, timezone
+from typing import Dict, List, Optional
+
+from .config import DB_PATH
+
+
+def _connect() -> sqlite3.Connection:
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db() -> None:
+    with _connect() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS scans (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                filename TEXT NOT NULL,
+                language TEXT NOT NULL,
+                scanned_at TEXT NOT NULL,
+                risk_score REAL NOT NULL,
+                total_findings INTEGER NOT NULL,
+                critical_count INTEGER NOT NULL,
+                high_count INTEGER NOT NULL,
+                medium_count INTEGER NOT NULL,
+                low_count INTEGER NOT NULL,
+                info_count INTEGER NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS findings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                scan_id INTEGER NOT NULL,
+                rule_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                cwe_id TEXT NOT NULL,
+                cwe_name TEXT NOT NULL,
+                owasp_category TEXT NOT NULL,
+                severity TEXT NOT NULL,
+                severity_score INTEGER NOT NULL,
+                line_number INTEGER NOT NULL,
+                column_number INTEGER NOT NULL,
+                snippet TEXT NOT NULL,
+                recommendation TEXT NOT NULL,
+                source TEXT NOT NULL,
+                confidence REAL NOT NULL,
+                FOREIGN KEY(scan_id) REFERENCES scans(id)
+            )
+            """
+        )
+
+
+def save_scan(filename: str, language: str, scan_output: Dict[str, object]) -> int:
+    summary = scan_output["summary"]
+    severity = summary["severity"]
+
+    with _connect() as conn:
+        cursor = conn.execute(
+            """
+            INSERT INTO scans (
+                filename, language, scanned_at, risk_score, total_findings,
+                critical_count, high_count, medium_count, low_count, info_count
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                filename,
+                language,
+                datetime.now(timezone.utc).isoformat(),
+                summary["risk_score"],
+                summary["total_findings"],
+                severity.get("Critical", 0),
+                severity.get("High", 0),
+                severity.get("Medium", 0),
+                severity.get("Low", 0),
+                severity.get("Info", 0),
+            ),
+        )
+        scan_id = int(cursor.lastrowid)
+
+        findings = scan_output.get("findings", [])
+        conn.executemany(
+            """
+            INSERT INTO findings (
+                scan_id, rule_id, title, cwe_id, cwe_name, owasp_category, severity,
+                severity_score, line_number, column_number, snippet, recommendation,
+                source, confidence
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (
+                    scan_id,
+                    item["rule_id"],
+                    item["title"],
+                    item["cwe_id"],
+                    item["cwe_name"],
+                    item["owasp_category"],
+                    item["severity"],
+                    item["severity_score"],
+                    item["line_number"],
+                    item["column_number"],
+                    item["snippet"],
+                    item["recommendation"],
+                    item["source"],
+                    item["confidence"],
+                )
+                for item in findings
+            ],
+        )
+    return scan_id
+
+
+def list_scans(limit: int = 30) -> List[Dict[str, object]]:
+    with _connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, filename, language, scanned_at, risk_score, total_findings,
+                   critical_count, high_count, medium_count, low_count, info_count
+            FROM scans
+            ORDER BY id DESC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+
+    return [dict(row) for row in rows]
+
+
+def get_scan(scan_id: int) -> Optional[Dict[str, object]]:
+    with _connect() as conn:
+        scan_row = conn.execute(
+            """
+            SELECT id, filename, language, scanned_at, risk_score, total_findings,
+                   critical_count, high_count, medium_count, low_count, info_count
+            FROM scans
+            WHERE id = ?
+            """,
+            (scan_id,),
+        ).fetchone()
+        if scan_row is None:
+            return None
+
+        finding_rows = conn.execute(
+            """
+            SELECT rule_id, title, cwe_id, cwe_name, owasp_category, severity,
+                   severity_score, line_number, column_number, snippet,
+                   recommendation, source, confidence
+            FROM findings
+            WHERE scan_id = ?
+            ORDER BY severity_score DESC, line_number ASC
+            """,
+            (scan_id,),
+        ).fetchall()
+
+    summary = {
+        "total_findings": scan_row["total_findings"],
+        "risk_score": scan_row["risk_score"],
+        "severity": {
+            "Critical": scan_row["critical_count"],
+            "High": scan_row["high_count"],
+            "Medium": scan_row["medium_count"],
+            "Low": scan_row["low_count"],
+            "Info": scan_row["info_count"],
+        },
+        "filename": scan_row["filename"],
+        "language": scan_row["language"],
+    }
+
+    cwe_counter = {}
+    owasp_counter = {}
+    findings = []
+    for row in finding_rows:
+        item = dict(row)
+        findings.append(item)
+        cwe = item["cwe_id"]
+        cwe_counter[cwe] = cwe_counter.get(cwe, 0) + 1
+        category = item["owasp_category"]
+        owasp_counter[category] = owasp_counter.get(category, 0) + 1
+
+    summary["top_cwe"] = sorted(cwe_counter.items(), key=lambda x: x[1], reverse=True)[:8]
+    summary["top_owasp"] = sorted(owasp_counter.items(), key=lambda x: x[1], reverse=True)[:8]
+
+    return {
+        "scan_id": scan_row["id"],
+        "filename": scan_row["filename"],
+        "language": scan_row["language"],
+        "scanned_at": scan_row["scanned_at"],
+        "summary": summary,
+        "findings": findings,
+    }

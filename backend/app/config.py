@@ -1,0 +1,34 @@
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DATASETS_ROOT = PROJECT_ROOT / "datasets"
+CSV_DATASET_DIR = DATASETS_ROOT / "13870382"
+JULIET_TESTCASES_DIR = DATASETS_ROOT / "C" / "testcases"
+
+APP_DIR = Path(__file__).resolve().parent
+APP_DATA_DIR = APP_DIR / "data"
+RULES_CACHE_PATH = APP_DATA_DIR / "generated_rules.json"
+DB_PATH = APP_DATA_DIR / "sast.db"
+
+APP_DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+SUPPORTED_LANGUAGES = {"python", "java", "cpp"}
+EXTENSION_TO_LANGUAGE = {
+    ".py": "python",
+    ".java": "java",
+    ".c": "cpp",
+    ".cc": "cpp",
+    ".cpp": "cpp",
+    ".cxx": "cpp",
+    ".h": "cpp",
+    ".hpp": "cpp",
+}
+
+LANGUAGE_TO_CSV = {
+    "python": CSV_DATASET_DIR / "data_Python.csv",
+    "java": CSV_DATASET_DIR / "data_Java.csv",
+    "cpp": CSV_DATASET_DIR / "data_C++.csv",
+}
+
+MAX_FINDINGS_PER_SCAN = 300
+MAX_UPLOAD_SIZE_BYTES = 2 * 1024 * 1024

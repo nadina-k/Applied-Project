@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lightweight SAST Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="background-orb orb-a"></div>
+    <div class="background-orb orb-b"></div>
+
+    <main class="container">
+      <section class="hero">
+        <div>
+          <p class="kicker">Local SAST Workbench</p>
+          <h1>Upload Code. Detect Vulnerabilities. Export PDF Reports.</h1>
+          <p class="subtitle">
+            Rule engine is generated from your provided datasets with CWE and OWASP category mapping.
+          </p>
+        </div>
+        <div class="hero-stats">
+          <div class="pill">
+            <span class="pill-label">Rules</span>
+            <span id="catalogRules" class="pill-value">{{ rule_count }}</span>
+          </div>
+          <div class="pill">
+            <span class="pill-label">CWE Coverage</span>
+            <span id="catalogCwe" class="pill-value">{{ cwe_count }}</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel upload-panel">
+        <form id="scanForm">
+          <label class="field">
+            <span>Source file</span>
+            <input type="file" id="sourceFile" required accept=".py,.java,.c,.cc,.cpp,.cxx,.h,.hpp" />
+          </label>
+          <label class="field">
+            <span>Language (optional)</span>
+            <select id="languageSelect">
+              <option value="">Auto-detect</option>
+              <option value="python">Python</option>
+              <option value="java">Java</option>
+              <option value="cpp">C/C++</option>
+            </select>
+          </label>
+          <button class="btn" type="submit">Run Scan</button>
+        </form>
+        <p id="scanMessage" class="message">Ready for scan.</p>
+      </section>
+
+      <section class="dashboard-grid">
+        <article class="panel summary-panel">
+          <h2>Summary</h2>
+          <div class="summary-cards">
+            <div class="card"><span>Total Findings</span><strong id="totalFindings">0</strong></div>
+            <div class="card"><span>Risk Score</span><strong id="riskScore">0</strong></div>
+            <div class="card"><span>Language</span><strong id="scannedLanguage">-</strong></div>
+            <div class="card"><span>File</span><strong id="scannedFile" class="file-name">-</strong></div>
+          </div>
+          <a id="pdfExportBtn" class="btn secondary disabled" href="#" aria-disabled="true">Export PDF</a>
+        </article>
+
+        <article class="panel severity-panel">
+          <h2>Severity Breakdown</h2>
+          <div class="severity-layout">
+            <div class="severity-chart-card">
+              <div id="severityPie" class="severity-pie"></div>
+              <div id="severityLegend" class="severity-legend"></div>
+            </div>
+            <div id="severityBars" class="bars"></div>
+          </div>
+        </article>
+
+        <article class="panel distribution-panel">
+          <h2>Top CWE</h2>
+          <div id="cweBars" class="bars"></div>
+          <h2 class="section-break">Top OWASP</h2>
+          <div id="owaspBars" class="bars"></div>
+        </article>
+      </section>
+
+      <section class="panel findings-panel">
+        <div class="section-head">
+          <h2>Findings</h2>
+          <button id="refreshHistory" class="text-btn" type="button">Refresh History</button>
+        </div>
+        <div class="table-wrap">
+          <table id="findingsTable">
+            <thead>
+              <tr>
+                <th>Severity</th>
+                <th>CWE</th>
+                <th>OWASP</th>
+                <th>Location</th>
+                <th>Issue</th>
+                <th>Snippet</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="bottom-grid">
+        <article class="panel history-panel">
+          <h2>Recent Scans</h2>
+          <div id="historyList" class="history-list"></div>
+        </article>
+
+        <article class="panel preview-panel">
+          <h2>Preview</h2>
+          <pre id="codePreview">No vulnerable lines to preview yet.</pre>
+        </article>
+      </section>
+    </main>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>
