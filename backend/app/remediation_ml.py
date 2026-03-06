@@ -21,6 +21,7 @@ from .mappings import normalize_cwe
 csv.field_size_limit(100000000)
 
 TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{1,40}")
+SINK_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_\.]{1,60})\s*\(")
 STOPWORDS = {
     "int",
     "void",
@@ -165,12 +166,18 @@ class RemediationModel:
         top_sample = self.samples[top_idx]
         patch_excerpt = _patch_excerpt(str(top_sample.get("patch", "")))
         cwe_name = str(top_sample.get("cwe_name", "")).strip()
+        sink = _extract_sink(snippet)
+        guidance = _contextual_guidance(cwe_key, sink, language_key)
 
-        if patch_excerpt:
+        if patch_excerpt and guidance:
+            resolution = f"{guidance} Example secure patch pattern: {patch_excerpt}"
+        elif patch_excerpt:
             resolution = (
                 f"ML-guided fix from similar {language_key.upper()} {cwe_key} cases"
                 f" ({cwe_name or 'related weakness'}): {patch_excerpt}"
             )
+        elif guidance:
+            resolution = guidance
         else:
             resolution = (
                 f"ML-guided suggestion for {cwe_key}: adopt the secure code path used in similar patched samples and avoid"
@@ -340,3 +347,60 @@ def _patch_excerpt(patch: str) -> str:
             return _collapse(candidate, 190)
 
     return _collapse(collapsed, 190)
+
+
+def _extract_sink(snippet: str) -> str:
+    if not snippet:
+        return ""
+    for match in SINK_RE.finditer(snippet):
+        token = match.group(1)
+        lower = token.lower()
+        if lower in {"if", "for", "while", "switch", "return"}:
+            continue
+        return token
+    return ""
+
+
+def _contextual_guidance(cwe_id: str, sink: str, language: str) -> str:
+    sink_l = (sink or "").lower()
+    language_l = (language or "").lower()
+
+    if cwe_id == "CWE-918":
+        return (
+            "Treat outbound targets as untrusted: allowlist schemes/hosts, canonicalize URL/IP, block loopback/private ranges, "
+            "and enforce strict timeout/redirect policies."
+        )
+    if cwe_id in {"CWE-78", "CWE-77", "CWE-94"}:
+        return "Replace dynamic command/code execution with allowlisted operations and avoid passing raw user input to execution sinks."
+    if cwe_id in {"CWE-89", "CWE-90"}:
+        return "Use prepared statements only; remove string-built queries and validate query fragments against allowlists."
+    if cwe_id in {"CWE-79", "CWE-80", "CWE-83"}:
+        return "Apply output encoding for the target context and reject unsafe HTML/script payloads before rendering."
+    if cwe_id in {"CWE-611"}:
+        return "Disable XXE/DTD processing and external entities in the XML parser configuration before parsing untrusted documents."
+    if cwe_id in {"CWE-22", "CWE-23", "CWE-36", "CWE-73"}:
+        return "Canonicalize path inputs, enforce base-directory constraints, and reject traversal patterns before filesystem access."
+
+    sink_advice = {
+        "os.system": "Use subprocess with explicit argument arrays and a fixed allowlist instead of shell execution.",
+        "system": "Avoid shell command execution and route through safe internal APIs with strict argument allowlists.",
+        "runtime.getruntime": "Avoid Runtime.exec on user input; map requested actions to predefined command templates.",
+        "exec": "Remove dynamic execution paths and replace with explicit function dispatch tables.",
+        "eval": "Avoid eval/exec on untrusted text; parse with strict typed parsers.",
+        "pickle.loads": "Do not deserialize untrusted bytes with pickle; use signed, schema-validated formats.",
+        "yaml.load": "Use safe loader variants and validate schema before object construction.",
+        "open": "Validate and canonicalize file paths, then enforce allowlisted directories/extensions.",
+        "compile": "If this compiles dynamic patterns/code, bound complexity and reject untrusted expressions unless strictly validated.",
+        "strcpy": "Replace unbounded copy calls with length-checked alternatives and explicit destination bounds checks.",
+        "sprintf": "Use bounded formatting APIs and validate destination buffer sizes before writing.",
+    }
+    if sink_l in sink_advice:
+        return sink_advice[sink_l]
+
+    if language_l == "python":
+        return "Validate untrusted data early, avoid dynamic execution/deserialization sinks, and prefer typed safe APIs."
+    if language_l == "java":
+        return "Remove reflective/dynamic execution paths for untrusted input and enforce strict parser/query safety controls."
+    if language_l in {"cpp", "c"}:
+        return "Use bounded memory/string APIs, explicit length checks, and strict validation before system or file operations."
+    return ""

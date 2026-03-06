@@ -28,6 +28,20 @@ def _text(text: str, width: int = 145) -> str:
     return shorten(str(text), width=width, placeholder=" ...")
 
 
+def _normalized(value: str) -> str:
+    return " ".join((value or "").lower().split())
+
+
+def _show_rule_fix(ml_fix: str, rule_fix: str) -> bool:
+    ml_n = _normalized(ml_fix)
+    rule_n = _normalized(rule_fix)
+    if not rule_n:
+        return False
+    if not ml_n:
+        return True
+    return rule_n not in ml_n
+
+
 def build_pdf_report(scan_payload: Dict[str, object]) -> bytes:
     buffer = BytesIO()
     c = canvas.Canvas(buffer, pagesize=A4)
@@ -105,7 +119,7 @@ def build_pdf_report(scan_payload: Dict[str, object]) -> bytes:
     y -= 5 * mm
 
     for index, finding in enumerate(findings, start=1):
-        card_h = 28 * mm
+        card_h = 30 * mm
         if y - card_h < 16 * mm:
             c.showPage()
             c.setFillColor(colors.HexColor("#0F766E"))
@@ -143,9 +157,20 @@ def build_pdf_report(scan_payload: Dict[str, object]) -> bytes:
         c.drawString(text_x, text_y - 4 * mm, _text(f"File: {finding.get('source_path', scan_payload['filename'])}", 128))
         c.drawString(text_x, text_y - 8 * mm, _text(f"OWASP: {finding['owasp_category']}"))
         c.drawString(text_x, text_y - 12 * mm, _text(f"Code: {finding['snippet']}", 128))
-        ml_fix = finding.get("ml_resolution") or finding.get("recommendation", "")
-        c.drawString(text_x, text_y - 16 * mm, _text(f"ML Fix: {ml_fix}", 128))
-        c.drawString(text_x, text_y - 20 * mm, _text(f"Rule Fix: {finding['recommendation']}", 128))
+        ml_fix = finding.get("ml_resolution") or ""
+        try:
+            ml_confidence = float(finding.get("ml_confidence", 0))
+        except (TypeError, ValueError):
+            ml_confidence = 0.0
+        ml_ref = finding.get("ml_reference", "")
+        rule_fix = finding.get("recommendation", "")
+        ml_line = f"ML Fix ({ml_confidence:.2f}"
+        if ml_ref:
+            ml_line += f", {ml_ref}"
+        ml_line += f"): {ml_fix or rule_fix}"
+        c.drawString(text_x, text_y - 16 * mm, _text(ml_line, 128))
+        if _show_rule_fix(ml_fix, rule_fix):
+            c.drawString(text_x, text_y - 20 * mm, _text(f"Rule Fix: {rule_fix}", 128))
 
         y -= card_h + 3 * mm
 

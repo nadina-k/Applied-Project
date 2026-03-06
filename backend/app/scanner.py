@@ -24,10 +24,14 @@ class CompiledRule:
 def recommendation_for_cwe(cwe_id: str) -> str:
     if cwe_id in {"CWE-78", "CWE-77", "CWE-94"}:
         return "Avoid executing dynamic commands/code from untrusted input; use strict allowlists."
+    if cwe_id in {"CWE-918"}:
+        return "For outbound requests, use strict URL allowlists, block private/internal IP ranges, and disable unsafe redirects."
     if cwe_id in {"CWE-79", "CWE-80", "CWE-83"}:
         return "Apply context-aware output encoding and input validation to prevent script injection."
     if cwe_id in {"CWE-89", "CWE-90"}:
         return "Use parameterized queries/prepared statements and avoid string-concatenated queries."
+    if cwe_id in {"CWE-611"}:
+        return "Disable external entities/DTD processing in XML parsers and use secure parser defaults."
     if cwe_id in {"CWE-120", "CWE-121", "CWE-122", "CWE-787"}:
         return "Use bounded APIs and validate lengths before copy/write operations."
     if cwe_id in {"CWE-22", "CWE-23", "CWE-36", "CWE-73"}:
