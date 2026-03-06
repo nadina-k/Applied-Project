@@ -40,3 +40,13 @@ MAX_ZIP_MEMBER_SIZE_BYTES = 1 * 1024 * 1024
 ML_MAX_SAMPLES_PER_LANGUAGE = 2500
 ML_MAX_VOCAB = 12000
 ML_MIN_DF = 2
+
+GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_DEFAULT_MODELS = [
+    "llama-3.3-70b-versatile",
+    "meta-llama/llama-4-scout-17b-16e-instruct",
+    "llama-3.1-8b-instant",
+    "openai/gpt-oss-20b",
+]
+LLM_TIMEOUT_SECONDS = 22
+LLM_MAX_FINDINGS_PER_SCAN = 24

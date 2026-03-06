@@ -8,6 +8,7 @@ Local web app for static vulnerability detection on uploaded Python, Java, and C
 - Active lightweight ML remediation model:
   - Trained from `vul_code -> patch` pairs in your dataset
   - Runs during scan to return finding-specific remediation text and confidence
+- Optional Groq LLM remediation with automatic fallback across multiple models
 - CWE + OWASP category mapping
 - Severity scoring (`Critical/High/Medium/Low/Info`)
 - Dashboard with findings and distributions
@@ -44,6 +45,22 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 Then open the Codespaces `Ports` tab, forward port `8000`, and open the forwarded URL.
 
+## 4) Enable Groq LLM remediation (optional)
+
+Set environment variables before starting the app:
+
+```bash
+export GROQ_API_KEY="your_groq_api_key"
+export GROQ_MODELS="llama-3.3-70b-versatile,meta-llama/llama-4-scout-17b-16e-instruct,llama-3.1-8b-instant,openai/gpt-oss-20b"
+export GROQ_TIMEOUT_SECONDS=22
+export GROQ_MAX_FINDINGS_PER_SCAN=24
+```
+
+Behavior:
+- For each finding, app tries the first model.
+- If model fails/rate-limits/quota/errors/returns unusable output, it automatically shifts to the next model.
+- If all models fail, app falls back to local ML/rule recommendations.
+
 ## Notes
 - First startup generates rules and stores them in `backend/app/data/generated_rules.json`.
 - First startup also trains/loads remediation model at `backend/app/data/remediation_model.pkl.gz`.
@@ -55,3 +72,7 @@ Then open the Codespaces `Ports` tab, forward port `8000`, and open the forwarde
 ## ML endpoints
 - `GET /api/ml/status`: model readiness + metadata
 - `POST /api/ml/retrain`: retrain remediation model from datasets
+
+## LLM endpoint
+- `GET /api/llm/status`: Groq LLM readiness + active fallback model list
+- `GET /api/llm/test`: connectivity/model test (helps verify API key + model fallback behavior)

@@ -146,6 +146,12 @@ function renderFindings(payload) {
   }
 
   findings.forEach((item) => {
+    const llmFix = item.llm_resolution
+      ? escapeHtml(shortText(item.llm_resolution, 220))
+      : "";
+    const llmModel = item.llm_model ? escapeHtml(item.llm_model) : "";
+    const llmStatus = item.llm_status ? escapeHtml(item.llm_status) : "";
+    const llmRationale = item.llm_rationale ? escapeHtml(shortText(item.llm_rationale, 180)) : "";
     const mlFix = item.ml_resolution
       ? escapeHtml(shortText(item.ml_resolution, 220))
       : "ML remediation unavailable for this finding.";
@@ -163,6 +169,11 @@ function renderFindings(payload) {
         <td>
           <strong>${escapeHtml(item.title)}</strong><br />
           <span class="history-meta"><strong>Rule fix:</strong> ${escapeHtml(item.recommendation)}</span><br />
+          ${
+            llmFix
+              ? `<span class="llm-tip"><strong>LLM fix${llmModel ? ` (${llmModel})` : ""}:</strong> ${llmFix}${llmStatus ? ` | ${llmStatus}` : ""}${llmRationale ? `<br /><em>${llmRationale}</em>` : ""}</span><br />`
+              : ""
+          }
           <span class="ml-tip"><strong>ML fix (${mlConfidence}):</strong> ${mlFix}${mlReference}</span>
         </td>
         <td><code>${escapeHtml(item.snippet)}</code></td>

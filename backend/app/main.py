@@ -20,11 +20,19 @@ from .config import (
 )
 from .dataset_rules import load_or_generate_rules
 from .db import get_scan, init_db, list_scans, save_scan
+from .llm_groq import build_remediator_from_env, run_llm_connectivity_test
 from .pdf_report import build_pdf_report
 from .remediation_ml import load_or_train_model
 from .scanner import ScannerEngine
 
-app_state = {"scanner": None, "catalog": None, "recommender": None, "ml_meta": None}
+app_state = {
+    "scanner": None,
+    "catalog": None,
+    "recommender": None,
+    "ml_meta": None,
+    "llm_recommender": None,
+    "llm_meta": {"enabled": False},
+}
 
 
 @asynccontextmanager
@@ -40,6 +48,9 @@ async def lifespan(_: FastAPI):
     except Exception:
         app_state["recommender"] = None
         app_state["ml_meta"] = {"status": "unavailable"}
+    llm_recommender = build_remediator_from_env()
+    app_state["llm_recommender"] = llm_recommender
+    app_state["llm_meta"] = llm_recommender.metadata if llm_recommender else {"enabled": False}
     yield
 
 
@@ -146,6 +157,26 @@ async def ml_status() -> JSONResponse:
     )
 
 
+@app.get("/api/llm/status")
+async def llm_status() -> JSONResponse:
+    llm_recommender = app_state.get("llm_recommender")
+    return JSONResponse(
+        {
+            "ready": llm_recommender is not None,
+            "metadata": app_state.get("llm_meta", {"enabled": False}),
+        }
+    )
+
+
+@app.get("/api/llm/test")
+async def llm_test() -> JSONResponse:
+    llm_recommender = app_state.get("llm_recommender")
+    if llm_recommender is None:
+        return JSONResponse({"ok": False, "error": "LLM remediator is not configured (missing GROQ_API_KEY)."})
+    result = run_llm_connectivity_test(llm_recommender)
+    return JSONResponse(result)
+
+
 @app.post("/api/ml/retrain")
 async def ml_retrain() -> JSONResponse:
     try:
@@ -191,6 +222,9 @@ async def scan_file(file: UploadFile = File(...), language: Optional[str] = Form
     recommender = app_state.get("recommender")
     if recommender is not None:
         scan_output = recommender.enrich_scan_output(scan_output)
+    llm_recommender = app_state.get("llm_recommender")
+    if llm_recommender is not None:
+        scan_output = llm_recommender.enrich_scan_output(scan_output)
 
     scan_id = save_scan(filename, scan_language, scan_output)
 

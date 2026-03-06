@@ -119,7 +119,7 @@ def build_pdf_report(scan_payload: Dict[str, object]) -> bytes:
     y -= 5 * mm
 
     for index, finding in enumerate(findings, start=1):
-        card_h = 30 * mm
+        card_h = 34 * mm
         if y - card_h < 16 * mm:
             c.showPage()
             c.setFillColor(colors.HexColor("#0F766E"))
@@ -157,6 +157,8 @@ def build_pdf_report(scan_payload: Dict[str, object]) -> bytes:
         c.drawString(text_x, text_y - 4 * mm, _text(f"File: {finding.get('source_path', scan_payload['filename'])}", 128))
         c.drawString(text_x, text_y - 8 * mm, _text(f"OWASP: {finding['owasp_category']}"))
         c.drawString(text_x, text_y - 12 * mm, _text(f"Code: {finding['snippet']}", 128))
+        llm_fix = str(finding.get("llm_resolution") or "").strip()
+        llm_model = str(finding.get("llm_model") or "").strip()
         ml_fix = finding.get("ml_resolution") or ""
         try:
             ml_confidence = float(finding.get("ml_confidence", 0))
@@ -164,13 +166,19 @@ def build_pdf_report(scan_payload: Dict[str, object]) -> bytes:
             ml_confidence = 0.0
         ml_ref = finding.get("ml_reference", "")
         rule_fix = finding.get("recommendation", "")
+        detail_y = text_y - 16 * mm
+        if llm_fix:
+            llm_label = f"LLM Fix ({llm_model})" if llm_model else "LLM Fix"
+            c.drawString(text_x, detail_y, _text(f"{llm_label}: {llm_fix}", 128))
+            detail_y -= 4 * mm
         ml_line = f"ML Fix ({ml_confidence:.2f}"
         if ml_ref:
             ml_line += f", {ml_ref}"
         ml_line += f"): {ml_fix or rule_fix}"
-        c.drawString(text_x, text_y - 16 * mm, _text(ml_line, 128))
-        if _show_rule_fix(ml_fix, rule_fix):
-            c.drawString(text_x, text_y - 20 * mm, _text(f"Rule Fix: {rule_fix}", 128))
+        c.drawString(text_x, detail_y, _text(ml_line, 128))
+        if _show_rule_fix(llm_fix or ml_fix, rule_fix):
+            detail_y -= 4 * mm
+            c.drawString(text_x, detail_y, _text(f"Rule Fix: {rule_fix}", 128))
 
         y -= card_h + 3 * mm
 

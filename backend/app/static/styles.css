@@ -412,6 +412,17 @@ td {
   padding: 3px 6px;
 }
 
+.llm-tip {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 0.78rem;
+  color: #102a43;
+  background: #e7f0ff;
+  border: 1px solid #c7dcff;
+  border-radius: 6px;
+  padding: 3px 6px;
+}
+
 .history-item button {
   border: 1px solid var(--line);
   background: #f4f7f7;
