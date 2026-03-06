@@ -6,119 +6,282 @@
     <title>Lightweight SAST Dashboard</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="/static/styles.css" />
   </head>
   <body>
+    <svg class="icon-sprite" aria-hidden="true" focusable="false">
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5.3-3.4 10-8 11-4.6-1-8-5.7-8-11V5l8-3zm0 4.2L7 8v3c0 3.8 2.2 7.2 5 8.3 2.8-1.1 5-4.5 5-8.3V8l-5-1.8z"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M14 2.5a9.7 9.7 0 100 19.4 10 10 0 01-7.5-16A10.2 10.2 0 0014 2.5z"/></symbol>
+      <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4H4v16h6v-2H6V6h4V4zm4.6 3.6L13.2 9 16 11.8H8v2.4h8L13.2 17l1.4 1.4L20 13l-5.4-5.4z"/></symbol>
+      <symbol id="i-login" viewBox="0 0 24 24"><path d="M14 4h6v16h-6v-2h4V6h-4V4zm-4.6 3.6L8 9l2.8 2.8H4v2.4h6.8L8 17l1.4 1.4L14.8 13 9.4 7.6z"/></symbol>
+      <symbol id="i-userplus" viewBox="0 0 24 24"><path d="M9 12a4 4 0 114-4 4 4 0 01-4 4zm0 2c-3.3 0-6 1.7-6 3.8V20h12v-2.2C15 15.7 12.3 14 9 14zm9-6V5h2v3h3v2h-3v3h-2v-3h-3V8h3z"/></symbol>
+      <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4V4zm10 0h6v6h-2V6h-4V4zM4 14h2v4h4v2H4v-6zm14 0h2v6h-6v-2h4v-4zM8 11h8v2H8v-2z"/></symbol>
+      <symbol id="i-admin" viewBox="0 0 24 24"><path d="M12 2l7 4v6c0 4.4-2.8 8.4-7 9.8-4.2-1.4-7-5.4-7-9.8V6l7-4zm0 6a4 4 0 100 8 4 4 0 000-8z"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 3l5 5h-3v6h-4V8H7l5-5zm-7 14h14v4H5v-4z"/></symbol>
+      <symbol id="i-code" viewBox="0 0 24 24"><path d="M8.5 7L3 12l5.5 5L10 15.5 6.2 12 10 8.5 8.5 7zm7 0L14 8.5 17.8 12 14 15.5 15.5 17 21 12l-5.5-5z"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M17.7 6.3A8 8 0 104 12h2.4a5.6 5.6 0 111.7 4.1L10 14.2H4v6l2-2a8 8 0 0013.7-5.5A8 8 0 0017.7 6.3z"/></symbol>
+      <symbol id="i-report" viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6V2zm8 1.5V8h4.5L14 3.5zM8 12h8v2H8v-2zm0 4h8v2H8v-2z"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.7 5.3L8 12l6.7 6.7-1.4 1.4L5.2 12l8.1-8.1 1.4 1.4z"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><path d="M9 12a4 4 0 114-4 4 4 0 01-4 4zm7-1a3 3 0 113-3 3 3 0 01-3 3zM3 20v-2.2C3 15.7 5.7 14 9 14s6 1.7 6 3.8V20H3zm13.5 0v-1.8c0-1.2-.4-2.2-1.2-3.1 2 .2 4.7 1.4 4.7 3.8V20h-3.5z"/></symbol>
+    </svg>
+
     <div class="background-orb orb-a"></div>
     <div class="background-orb orb-b"></div>
 
     <main class="container">
-      <section class="hero">
+      <header class="topbar panel">
         <div>
           <p class="kicker">Local SAST Workbench</p>
-          <h1>Upload Code. Detect Vulnerabilities. Export PDF Reports.</h1>
-          <p class="subtitle">
-            Rule engine is generated from your provided datasets with CWE and OWASP category mapping.
-          </p>
+          <h1><svg class="icon"><use href="#i-shield"></use></svg>Static Security Scanner</h1>
         </div>
-        <div class="hero-stats">
-          <div class="pill">
-            <span class="pill-label">Rules</span>
-            <span id="catalogRules" class="pill-value">{{ rule_count }}</span>
-          </div>
-          <div class="pill">
-            <span class="pill-label">CWE Coverage</span>
-            <span id="catalogCwe" class="pill-value">{{ cwe_count }}</span>
-          </div>
+        <div class="topbar-actions">
+          <button id="themeToggle" class="btn ghost" type="button">
+            <svg class="icon"><use href="#i-moon"></use></svg>
+            <span id="themeLabel">Dark Mode</span>
+          </button>
+          <span id="userBadge" class="user-badge hidden"></span>
+          <button id="logoutBtn" class="btn secondary hidden" type="button">
+            <svg class="icon"><use href="#i-logout"></use></svg>Logout
+          </button>
         </div>
-      </section>
+      </header>
 
-      <section class="panel upload-panel">
-        <form id="scanForm">
-          <label class="field">
-            <span>Source file</span>
-            <input type="file" id="sourceFile" required accept=".py,.java,.c,.cc,.cpp,.cxx,.h,.hpp,.zip" />
-          </label>
-          <label class="field">
-            <span>Language (optional)</span>
-            <select id="languageSelect">
-              <option value="">Auto-detect</option>
-              <option value="python">Python</option>
-              <option value="java">Java</option>
-              <option value="cpp">C/C++</option>
-            </select>
-          </label>
-          <button class="btn" type="submit">Run Scan</button>
-        </form>
-        <p id="scanMessage" class="message">Ready for scan.</p>
-      </section>
-
-      <section class="dashboard-grid">
-        <article class="panel summary-panel">
-          <h2>Summary</h2>
-          <div class="summary-cards">
-            <div class="card"><span>Total Findings</span><strong id="totalFindings">0</strong></div>
-            <div class="card"><span>Risk Score</span><strong id="riskScore">0</strong></div>
-            <div class="card"><span>Language</span><strong id="scannedLanguage">-</strong></div>
-            <div class="card"><span>Files Scanned</span><strong id="scannedFiles">0</strong></div>
-            <div class="card"><span>File</span><strong id="scannedFile" class="file-name">-</strong></div>
+      <section id="authShell" class="auth-shell">
+        <article class="panel auth-card single-auth">
+          <div class="auth-head">
+            <h2 id="authModeTitle"><svg class="icon"><use href="#i-login"></use></svg>Sign In</h2>
+            <p id="authModeHint" class="history-meta">Use your account to access your private scan history.</p>
           </div>
-          <a id="pdfExportBtn" class="btn secondary disabled" href="#" aria-disabled="true">Export PDF</a>
+          <form id="authForm" class="auth-form">
+            <label class="field">
+              <span>Username</span>
+              <input id="authUsername" type="text" required autocomplete="username" />
+            </label>
+            <label class="field">
+              <span>Password</span>
+              <input id="authPassword" type="password" required autocomplete="current-password" />
+            </label>
+            <button id="authSubmitBtn" class="btn" type="submit">
+              <svg class="icon" id="authSubmitIcon"><use href="#i-login"></use></svg>
+              <span id="authSubmitText">Sign In</span>
+            </button>
+          </form>
+          <button id="authModeToggle" class="text-btn auth-toggle" type="button">
+            Need an account? Create one
+          </button>
+          <p id="authMessage" class="message">Sign in to continue.</p>
         </article>
+      </section>
 
-        <article class="panel severity-panel">
-          <h2>Severity Breakdown</h2>
-          <div class="severity-layout">
-            <div class="severity-chart-card">
-              <div id="severityPie" class="severity-pie"></div>
-              <div id="severityLegend" class="severity-legend"></div>
+      <section id="workspace" class="hidden">
+        <nav class="panel workspace-nav">
+          <button id="navScan" class="tab-btn active" type="button">
+            <svg class="icon"><use href="#i-scan"></use></svg>Scan Dashboard
+          </button>
+          <button id="navAdmin" class="tab-btn hidden" type="button">
+            <svg class="icon"><use href="#i-users"></use></svg>User Management
+          </button>
+        </nav>
+
+        <section id="scanView">
+          <section class="hero">
+            <div>
+              <h2>Upload or Paste Code To Scan</h2>
+              <p class="subtitle">CWE + OWASP mapped findings with PDF export and ML-guided remediation.</p>
             </div>
-            <div id="severityBars" class="bars"></div>
+            <div class="hero-stats">
+              <div class="pill">
+                <span class="pill-label">Rules</span>
+                <span id="catalogRules" class="pill-value">{{ rule_count }}</span>
+              </div>
+              <div class="pill">
+                <span class="pill-label">CWE Coverage</span>
+                <span id="catalogCwe" class="pill-value">{{ cwe_count }}</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel upload-panel">
+            <form id="scanForm">
+              <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Drop file here or click to select">
+                <input type="file" id="sourceFile" accept=".py,.java,.c,.cc,.cpp,.cxx,.h,.hpp,.zip" />
+                <p class="drop-title"><svg class="icon"><use href="#i-upload"></use></svg>Drop file or ZIP here</p>
+                <p class="drop-sub">Click to browse files</p>
+                <p id="selectedFile" class="drop-file">No file selected</p>
+              </div>
+
+              <div class="paste-box">
+                <label class="field">
+                  <span><svg class="icon"><use href="#i-code"></use></svg>Paste code snippet</span>
+                  <textarea id="sourceCode" placeholder="Paste Python / Java / C++ snippet here"></textarea>
+                </label>
+                <label class="field">
+                  <span>Snippet filename (optional, e.g. demo.py)</span>
+                  <input id="codeFilename" type="text" placeholder="snippet.py" />
+                </label>
+              </div>
+
+              <div class="upload-controls">
+                <label class="field">
+                  <span>Language (optional)</span>
+                  <select id="languageSelect">
+                    <option value="">Auto-detect</option>
+                    <option value="python">Python</option>
+                    <option value="java">Java</option>
+                    <option value="cpp">C/C++</option>
+                  </select>
+                </label>
+                <button id="runScanBtn" class="btn" type="submit">
+                  <svg class="icon"><use href="#i-scan"></use></svg>Run Scan
+                </button>
+              </div>
+            </form>
+
+            <div id="scanProgress" class="scan-progress hidden">
+              <div class="scan-spinner"></div>
+              <div>
+                <strong>Scanning in progress...</strong>
+                <p id="scanProgressText" class="history-meta">Parsing input and matching rules.</p>
+              </div>
+            </div>
+            <p id="scanMessage" class="message">Sign in and run your first scan.</p>
+          </section>
+
+          <section class="dashboard-grid">
+            <article class="panel summary-panel">
+              <h2>Summary</h2>
+              <div class="summary-cards">
+                <div class="card"><span>Total Findings</span><strong id="totalFindings">0</strong></div>
+                <div class="card"><span>Risk Score</span><strong id="riskScore">0</strong></div>
+                <div class="card"><span>Language</span><strong id="scannedLanguage">-</strong></div>
+                <div class="card"><span>Files Scanned</span><strong id="scannedFiles">0</strong></div>
+                <div class="card card-wide">
+                  <span>File</span>
+                  <strong id="scannedFile" class="file-name">-</strong>
+                </div>
+              </div>
+              <a id="pdfExportBtn" class="btn secondary disabled" href="#" aria-disabled="true">
+                <svg class="icon"><use href="#i-report"></use></svg>Export PDF
+              </a>
+            </article>
+
+            <article class="panel severity-panel">
+              <h2>Severity Breakdown</h2>
+              <div class="severity-layout">
+                <div class="severity-chart-card">
+                  <div id="severityPie" class="severity-pie"></div>
+                  <div id="severityLegend" class="severity-legend"></div>
+                </div>
+                <div id="severityBars" class="bars"></div>
+              </div>
+            </article>
+
+            <article class="panel distribution-panel">
+              <h2>Top CWE</h2>
+              <div id="cweBars" class="bars"></div>
+              <h2 class="section-break">Top OWASP</h2>
+              <div id="owaspBars" class="bars"></div>
+            </article>
+          </section>
+
+          <section class="panel findings-panel">
+            <div class="section-head">
+              <h2>Findings</h2>
+              <button id="refreshHistory" class="text-btn" type="button">
+                <svg class="icon"><use href="#i-refresh"></use></svg>Refresh History
+              </button>
+            </div>
+            <div class="table-wrap">
+              <table id="findingsTable">
+                <thead>
+                  <tr>
+                    <th>Severity</th>
+                    <th>CWE</th>
+                    <th>OWASP</th>
+                    <th>File</th>
+                    <th>Location</th>
+                    <th>Issue (click for details)</th>
+                    <th>Snippet</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="bottom-grid">
+            <article class="panel history-panel">
+              <div class="section-head tight">
+                <h2>Recent Scans</h2>
+                <div class="history-actions">
+                  <select id="historyOwnerFilter" class="hidden"></select>
+                </div>
+              </div>
+              <div id="historyList" class="history-list"></div>
+            </article>
+
+            <article class="panel preview-panel">
+              <h2>Code Preview</h2>
+              <pre id="codePreview">No vulnerable lines to preview yet.</pre>
+            </article>
+          </section>
+        </section>
+
+        <section id="adminView" class="panel hidden">
+          <div class="section-head">
+            <h2><svg class="icon"><use href="#i-admin"></use></svg>User Management</h2>
+            <button id="backToScan" class="btn secondary" type="button">
+              <svg class="icon"><use href="#i-back"></use></svg>Back To Scanner
+            </button>
           </div>
-        </article>
 
-        <article class="panel distribution-panel">
-          <h2>Top CWE</h2>
-          <div id="cweBars" class="bars"></div>
-          <h2 class="section-break">Top OWASP</h2>
-          <div id="owaspBars" class="bars"></div>
-        </article>
-      </section>
+          <div class="admin-grid">
+            <form id="createUserForm" class="panel admin-form">
+              <h3><svg class="icon"><use href="#i-userplus"></use></svg>Create Account</h3>
+              <label class="field">
+                <span>Username</span>
+                <input id="adminNewUsername" type="text" required />
+              </label>
+              <label class="field">
+                <span>Password</span>
+                <input id="adminNewPassword" type="password" required />
+              </label>
+              <label class="field" id="roleFieldWrapper">
+                <span>Role</span>
+                <select id="adminRoleSelect">
+                  <option value="user">User</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </label>
+              <button class="btn" type="submit">
+                <svg class="icon"><use href="#i-userplus"></use></svg>Create User
+              </button>
+              <p id="adminMessage" class="message">Manage accounts from here.</p>
+            </form>
 
-      <section class="panel findings-panel">
-        <div class="section-head">
-          <h2>Findings</h2>
-          <button id="refreshHistory" class="text-btn" type="button">Refresh History</button>
-        </div>
-        <div class="table-wrap">
-          <table id="findingsTable">
-            <thead>
-              <tr>
-                <th>Severity</th>
-                <th>CWE</th>
-                <th>OWASP</th>
-                <th>File</th>
-                <th>Location</th>
-                <th>Issue</th>
-                <th>Snippet</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="bottom-grid">
-        <article class="panel history-panel">
-          <h2>Recent Scans</h2>
-          <div id="historyList" class="history-list"></div>
-        </article>
-
-        <article class="panel preview-panel">
-          <h2>Preview</h2>
-          <pre id="codePreview">No vulnerable lines to preview yet.</pre>
-        </article>
+            <div class="panel admin-list-wrap">
+              <h3><svg class="icon"><use href="#i-users"></use></svg>Accounts</h3>
+              <div class="table-wrap small">
+                <table id="usersTable">
+                  <thead>
+                    <tr>
+                      <th>User</th>
+                      <th>Role</th>
+                      <th>Scans</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+              <p class="history-meta">Only superadmin can promote/demote admin privileges.</p>
+            </div>
+          </div>
+        </section>
       </section>
     </main>
 

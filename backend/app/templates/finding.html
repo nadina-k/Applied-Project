@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vulnerability Details</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <main class="container finding-page">
+      <header class="panel finding-head">
+        <div>
+          <p class="kicker">Vulnerability Detail View</p>
+          <h1 id="detailTitle">Loading finding...</h1>
+        </div>
+        <a href="/" class="btn secondary">Back To Scanner</a>
+      </header>
+
+      <section class="panel">
+        <div id="detailMeta" class="detail-meta"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Highlighted Snippet</h2>
+        <pre id="detailSnippet" class="detail-snippet">Loading...</pre>
+      </section>
+
+      <section class="panel">
+        <h2>Fix Guidance</h2>
+        <div id="detailFixes" class="detail-fixes"></div>
+      </section>
+
+      <p id="detailMessage" class="message"></p>
+    </main>
+
+    <script src="/static/finding.js"></script>
+  </body>
+</html>
