@@ -1,4 +1,3 @@
-import json
 import sqlite3
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
@@ -27,7 +26,8 @@ def init_db() -> None:
                 high_count INTEGER NOT NULL,
                 medium_count INTEGER NOT NULL,
                 low_count INTEGER NOT NULL,
-                info_count INTEGER NOT NULL
+                info_count INTEGER NOT NULL,
+                files_scanned INTEGER NOT NULL DEFAULT 1
             )
             """
         )
@@ -43,16 +43,40 @@ def init_db() -> None:
                 owasp_category TEXT NOT NULL,
                 severity TEXT NOT NULL,
                 severity_score INTEGER NOT NULL,
+                language TEXT NOT NULL DEFAULT '',
                 line_number INTEGER NOT NULL,
                 column_number INTEGER NOT NULL,
                 snippet TEXT NOT NULL,
+                source_path TEXT NOT NULL DEFAULT '',
                 recommendation TEXT NOT NULL,
+                ml_resolution TEXT NOT NULL DEFAULT '',
+                ml_confidence REAL NOT NULL DEFAULT 0,
+                ml_reference TEXT NOT NULL DEFAULT '',
+                ml_patch_excerpt TEXT NOT NULL DEFAULT '',
                 source TEXT NOT NULL,
                 confidence REAL NOT NULL,
                 FOREIGN KEY(scan_id) REFERENCES scans(id)
             )
             """
         )
+        # Backfill schema for existing local DBs created before ZIP support.
+        scan_columns = {row["name"] for row in conn.execute("PRAGMA table_info(scans)").fetchall()}
+        if "files_scanned" not in scan_columns:
+            conn.execute("ALTER TABLE scans ADD COLUMN files_scanned INTEGER NOT NULL DEFAULT 1")
+
+        finding_columns = {row["name"] for row in conn.execute("PRAGMA table_info(findings)").fetchall()}
+        if "source_path" not in finding_columns:
+            conn.execute("ALTER TABLE findings ADD COLUMN source_path TEXT NOT NULL DEFAULT ''")
+        if "language" not in finding_columns:
+            conn.execute("ALTER TABLE findings ADD COLUMN language TEXT NOT NULL DEFAULT ''")
+        if "ml_resolution" not in finding_columns:
+            conn.execute("ALTER TABLE findings ADD COLUMN ml_resolution TEXT NOT NULL DEFAULT ''")
+        if "ml_confidence" not in finding_columns:
+            conn.execute("ALTER TABLE findings ADD COLUMN ml_confidence REAL NOT NULL DEFAULT 0")
+        if "ml_reference" not in finding_columns:
+            conn.execute("ALTER TABLE findings ADD COLUMN ml_reference TEXT NOT NULL DEFAULT ''")
+        if "ml_patch_excerpt" not in finding_columns:
+            conn.execute("ALTER TABLE findings ADD COLUMN ml_patch_excerpt TEXT NOT NULL DEFAULT ''")
 
 
 def save_scan(filename: str, language: str, scan_output: Dict[str, object]) -> int:
@@ -64,8 +88,8 @@ def save_scan(filename: str, language: str, scan_output: Dict[str, object]) -> i
             """
             INSERT INTO scans (
                 filename, language, scanned_at, risk_score, total_findings,
-                critical_count, high_count, medium_count, low_count, info_count
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                critical_count, high_count, medium_count, low_count, info_count, files_scanned
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 filename,
@@ -78,6 +102,7 @@ def save_scan(filename: str, language: str, scan_output: Dict[str, object]) -> i
                 severity.get("Medium", 0),
                 severity.get("Low", 0),
                 severity.get("Info", 0),
+                int(summary.get("files_scanned", 1)),
             ),
         )
         scan_id = int(cursor.lastrowid)
@@ -87,9 +112,9 @@ def save_scan(filename: str, language: str, scan_output: Dict[str, object]) -> i
             """
             INSERT INTO findings (
                 scan_id, rule_id, title, cwe_id, cwe_name, owasp_category, severity,
-                severity_score, line_number, column_number, snippet, recommendation,
-                source, confidence
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                severity_score, language, line_number, column_number, snippet, source_path, recommendation,
+                ml_resolution, ml_confidence, ml_reference, ml_patch_excerpt, source, confidence
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 (
@@ -101,10 +126,16 @@ def save_scan(filename: str, language: str, scan_output: Dict[str, object]) -> i
                     item["owasp_category"],
                     item["severity"],
                     item["severity_score"],
+                    item.get("language", language),
                     item["line_number"],
                     item["column_number"],
                     item["snippet"],
+                    item.get("source_path", filename),
                     item["recommendation"],
+                    item.get("ml_resolution", ""),
+                    item.get("ml_confidence", 0),
+                    item.get("ml_reference", ""),
+                    item.get("ml_patch_excerpt", ""),
                     item["source"],
                     item["confidence"],
                 )
@@ -119,7 +150,7 @@ def list_scans(limit: int = 30) -> List[Dict[str, object]]:
         rows = conn.execute(
             """
             SELECT id, filename, language, scanned_at, risk_score, total_findings,
-                   critical_count, high_count, medium_count, low_count, info_count
+                   critical_count, high_count, medium_count, low_count, info_count, files_scanned
             FROM scans
             ORDER BY id DESC
             LIMIT ?
@@ -135,7 +166,7 @@ def get_scan(scan_id: int) -> Optional[Dict[str, object]]:
         scan_row = conn.execute(
             """
             SELECT id, filename, language, scanned_at, risk_score, total_findings,
-                   critical_count, high_count, medium_count, low_count, info_count
+                   critical_count, high_count, medium_count, low_count, info_count, files_scanned
             FROM scans
             WHERE id = ?
             """,
@@ -147,8 +178,8 @@ def get_scan(scan_id: int) -> Optional[Dict[str, object]]:
         finding_rows = conn.execute(
             """
             SELECT rule_id, title, cwe_id, cwe_name, owasp_category, severity,
-                   severity_score, line_number, column_number, snippet,
-                   recommendation, source, confidence
+                   severity_score, language, line_number, column_number, snippet, source_path,
+                   recommendation, ml_resolution, ml_confidence, ml_reference, ml_patch_excerpt, source, confidence
             FROM findings
             WHERE scan_id = ?
             ORDER BY severity_score DESC, line_number ASC
@@ -166,6 +197,7 @@ def get_scan(scan_id: int) -> Optional[Dict[str, object]]:
             "Low": scan_row["low_count"],
             "Info": scan_row["info_count"],
         },
+        "files_scanned": scan_row["files_scanned"],
         "filename": scan_row["filename"],
         "language": scan_row["language"],
     }

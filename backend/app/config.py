@@ -9,6 +9,7 @@ APP_DIR = Path(__file__).resolve().parent
 APP_DATA_DIR = APP_DIR / "data"
 RULES_CACHE_PATH = APP_DATA_DIR / "generated_rules.json"
 DB_PATH = APP_DATA_DIR / "sast.db"
+REMEDIATION_MODEL_PATH = APP_DATA_DIR / "remediation_model.pkl.gz"
 
 APP_DATA_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -32,3 +33,10 @@ LANGUAGE_TO_CSV = {
 
 MAX_FINDINGS_PER_SCAN = 300
 MAX_UPLOAD_SIZE_BYTES = 2 * 1024 * 1024
+MAX_ZIP_UPLOAD_SIZE_BYTES = 25 * 1024 * 1024
+MAX_ZIP_FILES = 250
+MAX_ZIP_MEMBER_SIZE_BYTES = 1 * 1024 * 1024
+
+ML_MAX_SAMPLES_PER_LANGUAGE = 2500
+ML_MAX_VOCAB = 12000
+ML_MIN_DF = 2

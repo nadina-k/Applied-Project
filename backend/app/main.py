@@ -1,3 +1,6 @@
+import io
+import posixpath
+import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
@@ -7,13 +10,21 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .config import EXTENSION_TO_LANGUAGE, MAX_UPLOAD_SIZE_BYTES, SUPPORTED_LANGUAGES
+from .config import (
+    EXTENSION_TO_LANGUAGE,
+    MAX_UPLOAD_SIZE_BYTES,
+    MAX_ZIP_FILES,
+    MAX_ZIP_MEMBER_SIZE_BYTES,
+    MAX_ZIP_UPLOAD_SIZE_BYTES,
+    SUPPORTED_LANGUAGES,
+)
 from .dataset_rules import load_or_generate_rules
 from .db import get_scan, init_db, list_scans, save_scan
 from .pdf_report import build_pdf_report
+from .remediation_ml import load_or_train_model
 from .scanner import ScannerEngine
 
-app_state = {"scanner": None, "catalog": None}
+app_state = {"scanner": None, "catalog": None, "recommender": None, "ml_meta": None}
 
 
 @asynccontextmanager
@@ -22,6 +33,13 @@ async def lifespan(_: FastAPI):
     catalog = load_or_generate_rules(force=False)
     app_state["catalog"] = catalog
     app_state["scanner"] = ScannerEngine(catalog)
+    try:
+        recommender = load_or_train_model(force_retrain=False)
+        app_state["recommender"] = recommender
+        app_state["ml_meta"] = recommender.metadata
+    except Exception:
+        app_state["recommender"] = None
+        app_state["ml_meta"] = {"status": "unavailable"}
     yield
 
 
@@ -42,7 +60,48 @@ def infer_language(filename: str, language: Optional[str]) -> str:
     detected = EXTENSION_TO_LANGUAGE.get(ext)
     if detected:
         return detected
-    raise HTTPException(status_code=400, detail="Unsupported file type. Use .py, .java, .cpp/.c/.h files.")
+    raise HTTPException(status_code=400, detail="Unsupported file type. Use .py, .java, .cpp/.c/.h files, or upload a .zip archive.")
+
+
+def _zip_sources(data: bytes) -> list[dict[str, str]]:
+    sources: list[dict[str, str]] = []
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile as exc:
+        raise HTTPException(status_code=400, detail="Invalid ZIP archive.") from exc
+
+    for info in archive.infolist():
+        if info.is_dir():
+            continue
+        if len(sources) >= MAX_ZIP_FILES:
+            break
+        if info.file_size > MAX_ZIP_MEMBER_SIZE_BYTES:
+            continue
+
+        # normalize and reject suspicious traversal paths
+        normalized = posixpath.normpath(info.filename).lstrip("/")
+        if normalized.startswith(".."):
+            continue
+        ext = Path(normalized).suffix.lower()
+        if ext not in EXTENSION_TO_LANGUAGE:
+            continue
+
+        language = EXTENSION_TO_LANGUAGE[ext]
+        with archive.open(info) as file_handle:
+            content_bytes = file_handle.read()
+        content = content_bytes.decode("utf-8", errors="ignore")
+        if not content.strip():
+            continue
+
+        sources.append(
+            {
+                "source_path": normalized,
+                "language": language,
+                "content": content,
+            }
+        )
+
+    return sources
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -76,27 +135,64 @@ async def catalog_summary() -> JSONResponse:
     )
 
 
+@app.get("/api/ml/status")
+async def ml_status() -> JSONResponse:
+    recommender = app_state.get("recommender")
+    return JSONResponse(
+        {
+            "ready": recommender is not None,
+            "metadata": app_state.get("ml_meta", {}),
+        }
+    )
+
+
+@app.post("/api/ml/retrain")
+async def ml_retrain() -> JSONResponse:
+    try:
+        recommender = load_or_train_model(force_retrain=True)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"ML retrain failed: {exc}") from exc
+    app_state["recommender"] = recommender
+    app_state["ml_meta"] = recommender.metadata
+    return JSONResponse({"ok": True, "metadata": recommender.metadata})
+
+
 @app.post("/api/scan")
 async def scan_file(file: UploadFile = File(...), language: Optional[str] = Form(default=None)) -> JSONResponse:
     if app_state.get("scanner") is None:
         raise HTTPException(status_code=503, detail="Scanner is still initializing. Try again shortly.")
 
     data = await file.read()
-    if len(data) > MAX_UPLOAD_SIZE_BYTES:
-        raise HTTPException(status_code=413, detail="File too large. Upload files up to 2MB.")
-
-    try:
-        content = data.decode("utf-8")
-    except UnicodeDecodeError:
-        content = data.decode("utf-8", errors="ignore")
-
-    if not content.strip():
-        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
-
-    detected_language = infer_language(file.filename or "uploaded_file", language)
     scanner: ScannerEngine = app_state["scanner"]
-    scan_output = scanner.scan(content=content, language=detected_language, filename=file.filename or "uploaded_file")
-    scan_id = save_scan(file.filename or "uploaded_file", detected_language, scan_output)
+    filename = file.filename or "uploaded_file"
+
+    is_zip = Path(filename).suffix.lower() == ".zip"
+    if is_zip:
+        if len(data) > MAX_ZIP_UPLOAD_SIZE_BYTES:
+            raise HTTPException(status_code=413, detail="ZIP too large. Upload archives up to 25MB.")
+        sources = _zip_sources(data)
+        if not sources:
+            raise HTTPException(
+                status_code=400,
+                detail="ZIP has no supported non-empty source files. Include .py, .java, .c/.cpp/.h files.",
+            )
+        scan_output = scanner.scan_many(sources=sources, archive_name=filename)
+        scan_language = scan_output["summary"]["language"]
+    else:
+        if len(data) > MAX_UPLOAD_SIZE_BYTES:
+            raise HTTPException(status_code=413, detail="File too large. Upload files up to 2MB.")
+        content = data.decode("utf-8", errors="ignore")
+        if not content.strip():
+            raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+        detected_language = infer_language(filename, language)
+        scan_output = scanner.scan(content=content, language=detected_language, filename=filename, source_path=filename)
+        scan_language = detected_language
+
+    recommender = app_state.get("recommender")
+    if recommender is not None:
+        scan_output = recommender.enrich_scan_output(scan_output)
+
+    scan_id = save_scan(filename, scan_language, scan_output)
 
     payload = get_scan(scan_id)
     return JSONResponse(payload)

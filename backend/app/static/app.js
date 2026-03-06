@@ -5,6 +5,7 @@ const scanMessage = document.getElementById("scanMessage");
 const totalFindings = document.getElementById("totalFindings");
 const riskScore = document.getElementById("riskScore");
 const scannedLanguage = document.getElementById("scannedLanguage");
+const scannedFiles = document.getElementById("scannedFiles");
 const scannedFile = document.getElementById("scannedFile");
 const severityBars = document.getElementById("severityBars");
 const severityPie = document.getElementById("severityPie");
@@ -45,6 +46,12 @@ function setMessage(message, isError = false) {
 function truncateFilename(name, maxLen = 42) {
   if (!name || name.length <= maxLen) return name || "-";
   return `${name.slice(0, maxLen - 3)}...`;
+}
+
+function shortText(value, maxLen = 220) {
+  const text = String(value || "");
+  if (text.length <= maxLen) return text;
+  return `${text.slice(0, maxLen - 3)}...`;
 }
 
 function renderBars(container, pairs, colorResolver) {
@@ -117,6 +124,7 @@ function renderSummary(payload) {
   totalFindings.textContent = summary.total_findings;
   riskScore.textContent = summary.risk_score;
   scannedLanguage.textContent = summary.language;
+  scannedFiles.textContent = summary.files_scanned || 1;
   scannedFile.textContent = truncateFilename(summary.filename);
   scannedFile.title = summary.filename;
 
@@ -133,11 +141,16 @@ function renderFindings(payload) {
   findingsBody.innerHTML = "";
 
   if (!findings.length) {
-    findingsBody.innerHTML = `<tr><td colspan="6" class="history-meta">No findings detected.</td></tr>`;
+    findingsBody.innerHTML = `<tr><td colspan="7" class="history-meta">No findings detected.</td></tr>`;
     return;
   }
 
   findings.forEach((item) => {
+    const mlFix = item.ml_resolution
+      ? escapeHtml(shortText(item.ml_resolution, 220))
+      : "ML remediation unavailable for this finding.";
+    const mlConfidence = Number(item.ml_confidence || 0).toFixed(2);
+    const mlReference = item.ml_reference ? ` | Ref: ${escapeHtml(item.ml_reference)}` : "";
     findingsBody.insertAdjacentHTML(
       "beforeend",
       `
@@ -145,10 +158,12 @@ function renderFindings(payload) {
         <td><span class="badge ${escapeHtml(item.severity)}">${escapeHtml(item.severity)}</span></td>
         <td>${escapeHtml(item.cwe_id)}</td>
         <td>${escapeHtml(item.owasp_category)}</td>
+        <td>${escapeHtml(item.source_path || payload.filename)}</td>
         <td>${item.line_number}:${item.column_number}</td>
         <td>
           <strong>${escapeHtml(item.title)}</strong><br />
-          <span class="history-meta">${escapeHtml(item.recommendation)}</span>
+          <span class="history-meta"><strong>Rule fix:</strong> ${escapeHtml(item.recommendation)}</span><br />
+          <span class="ml-tip"><strong>ML fix (${mlConfidence}):</strong> ${mlFix}${mlReference}</span>
         </td>
         <td><code>${escapeHtml(item.snippet)}</code></td>
       </tr>
@@ -186,7 +201,7 @@ function renderCodePreview(payload) {
       const location = `L${item.line_number}:${item.column_number}`;
       const header = `<span class="preview-meta">[${escapeHtml(item.severity)} | ${escapeHtml(
         item.cwe_id,
-      )} | ${escapeHtml(location)}]</span>`;
+      )} | ${escapeHtml(item.source_path || payload.filename)} | ${escapeHtml(location)}]</span>`;
       const code = highlightSnippet(item.snippet, item.column_number);
       return `<span class="preview-line">${header}\n${code}</span>`;
     })
@@ -252,7 +267,7 @@ async function loadHistory() {
     block.innerHTML = `
       <div>
         <strong>#${item.id} ${escapeHtml(item.filename)}</strong>
-        <div class="history-meta">${escapeHtml(item.language)} | Findings: ${item.total_findings} | Risk: ${item.risk_score} | ${escapeHtml(formatTime(item.scanned_at))}</div>
+        <div class="history-meta">${escapeHtml(item.language)} | Files: ${item.files_scanned || 1} | Findings: ${item.total_findings} | Risk: ${item.risk_score} | ${escapeHtml(formatTime(item.scanned_at))}</div>
       </div>
       <button type="button">Open</button>
     `;

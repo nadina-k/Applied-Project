@@ -63,6 +63,8 @@ def build_pdf_report(scan_payload: Dict[str, object]) -> bytes:
     y -= 5 * mm
     c.drawString(margin_x, y, f"Language: {scan_payload['language']}")
     y -= 5 * mm
+    c.drawString(margin_x, y, f"Files Scanned: {summary.get('files_scanned', 1)}")
+    y -= 5 * mm
     c.drawString(margin_x, y, f"Scan ID: {scan_payload['scan_id']}   Scanned At (UTC): {_text(scan_payload['scanned_at'], 80)}")
     y -= 8 * mm
 
@@ -103,7 +105,7 @@ def build_pdf_report(scan_payload: Dict[str, object]) -> bytes:
     y -= 5 * mm
 
     for index, finding in enumerate(findings, start=1):
-        card_h = 20 * mm
+        card_h = 28 * mm
         if y - card_h < 16 * mm:
             c.showPage()
             c.setFillColor(colors.HexColor("#0F766E"))
@@ -138,9 +140,12 @@ def build_pdf_report(scan_payload: Dict[str, object]) -> bytes:
 
         c.setFont("Helvetica", 8)
         c.setFillColor(colors.HexColor("#37474F"))
-        c.drawString(text_x, text_y - 4 * mm, _text(f"OWASP: {finding['owasp_category']}"))
-        c.drawString(text_x, text_y - 8 * mm, _text(f"Code: {finding['snippet']}", 128))
-        c.drawString(text_x, text_y - 12 * mm, _text(f"Fix: {finding['recommendation']}", 128))
+        c.drawString(text_x, text_y - 4 * mm, _text(f"File: {finding.get('source_path', scan_payload['filename'])}", 128))
+        c.drawString(text_x, text_y - 8 * mm, _text(f"OWASP: {finding['owasp_category']}"))
+        c.drawString(text_x, text_y - 12 * mm, _text(f"Code: {finding['snippet']}", 128))
+        ml_fix = finding.get("ml_resolution") or finding.get("recommendation", "")
+        c.drawString(text_x, text_y - 16 * mm, _text(f"ML Fix: {ml_fix}", 128))
+        c.drawString(text_x, text_y - 20 * mm, _text(f"Rule Fix: {finding['recommendation']}", 128))
 
         y -= card_h + 3 * mm
 

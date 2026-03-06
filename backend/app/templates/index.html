@@ -38,7 +38,7 @@
         <form id="scanForm">
           <label class="field">
             <span>Source file</span>
-            <input type="file" id="sourceFile" required accept=".py,.java,.c,.cc,.cpp,.cxx,.h,.hpp" />
+            <input type="file" id="sourceFile" required accept=".py,.java,.c,.cc,.cpp,.cxx,.h,.hpp,.zip" />
           </label>
           <label class="field">
             <span>Language (optional)</span>
@@ -61,6 +61,7 @@
             <div class="card"><span>Total Findings</span><strong id="totalFindings">0</strong></div>
             <div class="card"><span>Risk Score</span><strong id="riskScore">0</strong></div>
             <div class="card"><span>Language</span><strong id="scannedLanguage">-</strong></div>
+            <div class="card"><span>Files Scanned</span><strong id="scannedFiles">0</strong></div>
             <div class="card"><span>File</span><strong id="scannedFile" class="file-name">-</strong></div>
           </div>
           <a id="pdfExportBtn" class="btn secondary disabled" href="#" aria-disabled="true">Export PDF</a>
@@ -97,6 +98,7 @@
                 <th>Severity</th>
                 <th>CWE</th>
                 <th>OWASP</th>
+                <th>File</th>
                 <th>Location</th>
                 <th>Issue</th>
                 <th>Snippet</th>

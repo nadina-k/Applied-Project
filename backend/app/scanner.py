@@ -65,11 +65,42 @@ class ScannerEngine:
             bucket.setdefault(rule.language, []).append(rule)
         self.rules_by_language = bucket
 
-    def scan(self, content: str, language: str, filename: str) -> Dict[str, object]:
+    def _build_summary(self, findings: List[Dict[str, object]], filename: str, language: str, files_scanned: int) -> Dict[str, object]:
+        severity_counts = Counter()
+        cwe_counts = Counter()
+        owasp_counts = Counter()
+        for finding in findings:
+            severity_counts[finding["severity"]] += 1
+            cwe_counts[finding["cwe_id"]] += 1
+            owasp_counts[finding["owasp_category"]] += 1
+
+        total = len(findings)
+        weighted = sum(f["severity_score"] for f in findings)
+        risk_score = round(weighted / total, 2) if total else 0
+
+        return {
+            "total_findings": total,
+            "risk_score": risk_score,
+            "files_scanned": files_scanned,
+            "severity": {
+                "Critical": severity_counts.get("Critical", 0),
+                "High": severity_counts.get("High", 0),
+                "Medium": severity_counts.get("Medium", 0),
+                "Low": severity_counts.get("Low", 0),
+                "Info": severity_counts.get("Info", 0),
+            },
+            "top_cwe": cwe_counts.most_common(8),
+            "top_owasp": owasp_counts.most_common(8),
+            "filename": filename,
+            "language": language,
+        }
+
+    def scan(self, content: str, language: str, filename: str, source_path: str | None = None) -> Dict[str, object]:
         findings: List[Dict[str, object]] = []
         seen = set()
         language_rules = self.rules_by_language.get(language, [])
         lines = content.splitlines()
+        path_value = source_path or filename
 
         for line_number, raw_line in enumerate(lines, start=1):
             if len(findings) >= MAX_FINDINGS_PER_SCAN:
@@ -96,41 +127,40 @@ class ScannerEngine:
                             "owasp_category": rule.owasp_category,
                             "severity": rule.severity,
                             "severity_score": severity_score(rule.severity),
+                            "language": language,
                             "line_number": line_number,
                             "column_number": match.start() + 1,
                             "snippet": raw_line[:300],
+                            "source_path": path_value,
                             "recommendation": recommendation_for_cwe(rule.cwe_id),
                             "source": rule.source,
                             "confidence": round(rule.confidence, 2),
                         }
                     )
 
-        severity_counts = Counter()
-        cwe_counts = Counter()
-        owasp_counts = Counter()
-        for finding in findings:
-            severity_counts[finding["severity"]] += 1
-            cwe_counts[finding["cwe_id"]] += 1
-            owasp_counts[finding["owasp_category"]] += 1
-
-        total = len(findings)
-        weighted = sum(f["severity_score"] for f in findings)
-        risk_score = round(weighted / total, 2) if total else 0
-
-        summary = {
-            "total_findings": total,
-            "risk_score": risk_score,
-            "severity": {
-                "Critical": severity_counts.get("Critical", 0),
-                "High": severity_counts.get("High", 0),
-                "Medium": severity_counts.get("Medium", 0),
-                "Low": severity_counts.get("Low", 0),
-                "Info": severity_counts.get("Info", 0),
-            },
-            "top_cwe": cwe_counts.most_common(8),
-            "top_owasp": owasp_counts.most_common(8),
-            "filename": filename,
-            "language": language,
-        }
-
+        summary = self._build_summary(findings=findings, filename=filename, language=language, files_scanned=1)
         return {"summary": summary, "findings": findings}
+
+    def scan_many(self, sources: List[Dict[str, str]], archive_name: str) -> Dict[str, object]:
+        all_findings: List[Dict[str, object]] = []
+        languages = set()
+        for source in sources:
+            content = source["content"]
+            language = source["language"]
+            source_path = source["source_path"]
+            languages.add(language)
+            result = self.scan(content=content, language=language, filename=archive_name, source_path=source_path)
+            all_findings.extend(result["findings"])
+
+        all_findings.sort(key=lambda item: (item["severity_score"], item["source_path"], item["line_number"]), reverse=True)
+        if len(all_findings) > MAX_FINDINGS_PER_SCAN:
+            all_findings = all_findings[:MAX_FINDINGS_PER_SCAN]
+
+        language_label = "mixed" if len(languages) > 1 else (next(iter(languages)) if languages else "unknown")
+        summary = self._build_summary(
+            findings=all_findings,
+            filename=archive_name,
+            language=language_label,
+            files_scanned=len(sources),
+        )
+        return {"summary": summary, "findings": all_findings}
