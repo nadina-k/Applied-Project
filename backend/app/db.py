@@ -194,6 +194,10 @@ def init_db() -> None:
                 ml_confidence REAL NOT NULL DEFAULT 0,
                 ml_reference TEXT NOT NULL DEFAULT '',
                 ml_patch_excerpt TEXT NOT NULL DEFAULT '',
+                llm_resolution TEXT NOT NULL DEFAULT '',
+                llm_confidence REAL NOT NULL DEFAULT 0,
+                llm_reference TEXT NOT NULL DEFAULT '',
+                llm_patch_excerpt TEXT NOT NULL DEFAULT '',
                 source TEXT NOT NULL,
                 confidence REAL NOT NULL,
                 FOREIGN KEY(scan_id) REFERENCES scans(id)
@@ -220,6 +224,21 @@ def init_db() -> None:
             conn.execute("ALTER TABLE findings ADD COLUMN ml_reference TEXT NOT NULL DEFAULT ''")
         if "ml_patch_excerpt" not in finding_columns:
             conn.execute("ALTER TABLE findings ADD COLUMN ml_patch_excerpt TEXT NOT NULL DEFAULT ''")
+        if "llm_resolution" not in finding_columns:
+            conn.execute("ALTER TABLE findings ADD COLUMN llm_resolution TEXT NOT NULL DEFAULT ''")
+        if "llm_confidence" not in finding_columns:
+            conn.execute("ALTER TABLE findings ADD COLUMN llm_confidence REAL NOT NULL DEFAULT 0")
+        if "llm_reference" not in finding_columns:
+            conn.execute("ALTER TABLE findings ADD COLUMN llm_reference TEXT NOT NULL DEFAULT ''")
+        if "llm_patch_excerpt" not in finding_columns:
+            conn.execute("ALTER TABLE findings ADD COLUMN llm_patch_excerpt TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            """
+            UPDATE findings
+            SET llm_resolution = '', llm_confidence = 0, llm_reference = '', llm_patch_excerpt = ''
+            WHERE llm_resolution LIKE 'LLM fix unavailable%'
+            """
+        )
 
         conn.execute(
             """
@@ -438,8 +457,9 @@ def save_scan(user_id: int, filename: str, language: str, scan_output: Dict[str,
             INSERT INTO findings (
                 scan_id, rule_id, title, cwe_id, cwe_name, owasp_category, severity,
                 severity_score, language, line_number, column_number, snippet, source_path, recommendation,
-                ml_resolution, ml_confidence, ml_reference, ml_patch_excerpt, source, confidence
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ml_resolution, ml_confidence, ml_reference, ml_patch_excerpt,
+                llm_resolution, llm_confidence, llm_reference, llm_patch_excerpt, source, confidence
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 (
@@ -461,6 +481,10 @@ def save_scan(user_id: int, filename: str, language: str, scan_output: Dict[str,
                     item.get("ml_confidence", 0),
                     item.get("ml_reference", ""),
                     item.get("ml_patch_excerpt", ""),
+                    item.get("llm_resolution", ""),
+                    item.get("llm_confidence", 0),
+                    item.get("llm_reference", ""),
+                    item.get("llm_patch_excerpt", ""),
                     item["source"],
                     item["confidence"],
                 )
@@ -540,7 +564,8 @@ def get_scan(scan_id: int, *, requester_user_id: int, include_all: bool = False)
             """
             SELECT id AS finding_id, rule_id, title, cwe_id, cwe_name, owasp_category, severity,
                    severity_score, language, line_number, column_number, snippet, source_path,
-                   recommendation, ml_resolution, ml_confidence, ml_reference, ml_patch_excerpt, source, confidence
+                   recommendation, ml_resolution, ml_confidence, ml_reference, ml_patch_excerpt,
+                   llm_resolution, llm_confidence, llm_reference, llm_patch_excerpt, source, confidence
             FROM findings
             WHERE scan_id = ?
             ORDER BY severity_score DESC, line_number ASC
@@ -627,7 +652,8 @@ def get_finding(
             """
             SELECT id AS finding_id, rule_id, title, cwe_id, cwe_name, owasp_category, severity,
                    severity_score, language, line_number, column_number, snippet, source_path,
-                   recommendation, ml_resolution, ml_confidence, ml_reference, ml_patch_excerpt, source, confidence
+                   recommendation, ml_resolution, ml_confidence, ml_reference, ml_patch_excerpt,
+                   llm_resolution, llm_confidence, llm_reference, llm_patch_excerpt, source, confidence
             FROM findings
             WHERE scan_id = ? AND id = ?
             """,
@@ -648,3 +674,51 @@ def get_finding(
         },
         "finding": dict(finding_row),
     }
+
+
+def update_finding_llm_fix(
+    scan_id: int,
+    finding_id: int,
+    *,
+    llm_resolution: str,
+    llm_confidence: float,
+    llm_reference: str,
+    llm_patch_excerpt: str,
+    requester_user_id: int,
+    include_all: bool = False,
+) -> bool:
+    with _connect() as conn:
+        if include_all:
+            scan_row = conn.execute("SELECT id FROM scans WHERE id = ?", (scan_id,)).fetchone()
+        else:
+            scan_row = conn.execute(
+                "SELECT id FROM scans WHERE id = ? AND user_id = ?",
+                (scan_id, requester_user_id),
+            ).fetchone()
+
+        if scan_row is None:
+            return False
+
+        finding_row = conn.execute(
+            "SELECT id FROM findings WHERE scan_id = ? AND id = ?",
+            (scan_id, finding_id),
+        ).fetchone()
+        if finding_row is None:
+            return False
+
+        conn.execute(
+            """
+            UPDATE findings
+            SET llm_resolution = ?, llm_confidence = ?, llm_reference = ?, llm_patch_excerpt = ?
+            WHERE scan_id = ? AND id = ?
+            """,
+            (
+                llm_resolution,
+                float(llm_confidence),
+                llm_reference,
+                llm_patch_excerpt,
+                scan_id,
+                finding_id,
+            ),
+        )
+    return True

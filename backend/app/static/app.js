@@ -15,6 +15,7 @@ const state = {
   scanTicker: null,
   scanTickIndex: 0,
   authMode: "login",
+  scanAbortController: null,
 };
 
 const themeToggle = document.getElementById("themeToggle");
@@ -48,6 +49,7 @@ const sourceCode = document.getElementById("sourceCode");
 const codeFilename = document.getElementById("codeFilename");
 const languageSelect = document.getElementById("languageSelect");
 const runScanBtn = document.getElementById("runScanBtn");
+const stopScanBtn = document.getElementById("stopScanBtn");
 const scanProgress = document.getElementById("scanProgress");
 const scanProgressText = document.getElementById("scanProgressText");
 const scanMessage = document.getElementById("scanMessage");
@@ -229,6 +231,10 @@ function setScanning(active) {
     runScanBtn.disabled = active;
     runScanBtn.classList.toggle("loading", active);
   }
+  if (stopScanBtn) {
+    stopScanBtn.classList.toggle("hidden", !active);
+    stopScanBtn.disabled = !active;
+  }
   if (scanProgress) scanProgress.classList.toggle("hidden", !active);
 
   const steps = [
@@ -382,8 +388,18 @@ function renderFindings(payload) {
   findings.forEach((item) => {
     const mlFix = item.ml_resolution
       ? escapeHtml(shortText(item.ml_resolution, 180))
-      : "ML remediation unavailable for this finding.";
+      : "ML fix unavailable for this finding.";
     const mlConfidence = Number(item.ml_confidence || 0).toFixed(2);
+    const mlRefText = item.ml_reference ? ` | Ref: ${escapeHtml(String(item.ml_reference))}` : "";
+    const rawLlmFix = String(item.llm_resolution || "").trim();
+    const hasLlmFix = rawLlmFix !== "" && !rawLlmFix.toLowerCase().startsWith("llm fix unavailable");
+    const llmFix = hasLlmFix ? escapeHtml(shortText(rawLlmFix, 180)) : "";
+    const llmConfidence = Number(item.llm_confidence || 0).toFixed(2);
+    const llmRefText = item.llm_reference ? ` | Ref: ${escapeHtml(String(item.llm_reference))}` : "";
+    const llmActionText = hasLlmFix ? "Regenerate Code Fix" : "Generate Code Fix";
+    const llmHtml = hasLlmFix
+      ? `<span class="llm-tip"><strong>LLM fix (${llmConfidence}):</strong> ${llmFix}${llmRefText}</span><br />`
+      : "";
     const detailUrl = `/finding?scan_id=${encodeURIComponent(payload.scan_id)}&finding_id=${encodeURIComponent(
       item.finding_id,
     )}`;
@@ -400,7 +416,11 @@ function renderFindings(payload) {
         <td>
           <a class="finding-link" href="${detailUrl}">${escapeHtml(item.title)}</a><br />
           <span class="history-meta"><strong>Rule fix:</strong> ${escapeHtml(item.recommendation)}</span><br />
-          <span class="ml-tip"><strong>ML fix (${mlConfidence}):</strong> ${mlFix}</span>
+          <span class="ml-tip"><strong>ML fix (${mlConfidence}):</strong> ${mlFix}${mlRefText}</span><br />
+          ${llmHtml}
+          <button class="small-btn llm-generate-btn" type="button" data-scan-id="${payload.scan_id}" data-finding-id="${
+            item.finding_id
+          }">${llmActionText}</button>
         </td>
         <td><code>${escapeHtml(item.snippet)}</code></td>
       </tr>
@@ -715,12 +735,14 @@ if (form) {
   }
 
   try {
+    state.scanAbortController = new AbortController();
     setScanning(true);
     setMessage("Running scan...");
 
     const response = await fetch("/api/scan", {
       method: "POST",
       body: formData,
+      signal: state.scanAbortController.signal,
     });
 
     const data = await response.json();
@@ -732,12 +754,52 @@ if (form) {
     await loadHistory();
     setMessage(`Scan #${data.scan_id} completed.`);
   } catch (error) {
-    setMessage(error.message || "Scan failed.", true);
+    if (error && error.name === "AbortError") {
+      setMessage("Scan stopped.");
+    } else {
+      setMessage(error.message || "Scan failed.", true);
+    }
     if (error.status === 401) showAuthOnly();
   } finally {
+    state.scanAbortController = null;
     setScanning(false);
   }
 });
+}
+
+if (stopScanBtn) {
+  stopScanBtn.addEventListener("click", () => {
+    if (state.scanAbortController) {
+      state.scanAbortController.abort();
+      setMessage("Stopping scan...");
+    }
+  });
+}
+
+if (findingsBody) {
+  findingsBody.addEventListener("click", async (event) => {
+    const generateBtn = event.target.closest("button.llm-generate-btn");
+    if (!generateBtn) return;
+
+    const scanId = Number(generateBtn.dataset.scanId);
+    const findingId = Number(generateBtn.dataset.findingId);
+    if (!scanId || !findingId) return;
+
+    const originalText = generateBtn.textContent;
+    generateBtn.disabled = true;
+    generateBtn.textContent = "Generating...";
+
+    try {
+      await fetchJson(`/api/scans/${scanId}/findings/${findingId}/llm-fix`, { method: "POST" });
+      const refreshed = await fetchJson(`/api/scans/${scanId}`);
+      renderScan(refreshed);
+      setMessage(`Generated code-specific fix for finding #${findingId}.`);
+    } catch (error) {
+      setMessage(error.message || "Failed to generate code-specific fix.", true);
+      generateBtn.disabled = false;
+      generateBtn.textContent = originalText;
+    }
+  });
 }
 
 if (refreshHistory) {

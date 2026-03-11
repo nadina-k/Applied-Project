@@ -69,11 +69,19 @@ function renderDetail(payload) {
 
   detailSnippet.innerHTML = highlightSnippet(finding.snippet, finding.column_number);
 
-  const confidence = Number(finding.ml_confidence || 0).toFixed(2);
+  const mlConfidence = Number(finding.ml_confidence || 0).toFixed(2);
+  const llmConfidence = Number(finding.llm_confidence || 0).toFixed(2);
+  const rawLlmFix = String(finding.llm_resolution || "").trim();
+  const hasLlmFix = rawLlmFix !== "" && !rawLlmFix.toLowerCase().startsWith("llm fix unavailable");
+  const llmFixBlock = hasLlmFix
+    ? `<p><strong>LLM Fix (${llmConfidence}):</strong> ${escapeHtml(rawLlmFix)}</p>`
+    : "";
+
   detailFixes.innerHTML = `
-    <p><strong>ML Fix (${confidence}):</strong> ${escapeHtml(finding.ml_resolution || "ML remediation unavailable for this finding.")}</p>
+    <p><strong>ML Fix (${mlConfidence}):</strong> ${escapeHtml(finding.ml_resolution || "ML fix unavailable for this finding.")}</p>
+    ${llmFixBlock}
     <p><strong>Rule Fix:</strong> ${escapeHtml(finding.recommendation || "-")}</p>
-    <p><strong>Source:</strong> ${escapeHtml(finding.source || "dataset rule")}</p>
+    <p><strong>Source:</strong> ${escapeHtml(finding.llm_reference || finding.ml_reference || finding.source || "dataset rule")}</p>
   `;
 }
 

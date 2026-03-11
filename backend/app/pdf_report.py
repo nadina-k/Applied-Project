@@ -119,7 +119,7 @@ def build_pdf_report(scan_payload: Dict[str, object]) -> bytes:
     y -= 5 * mm
 
     for index, finding in enumerate(findings, start=1):
-        card_h = 30 * mm
+        card_h = 36 * mm
         if y - card_h < 16 * mm:
             c.showPage()
             c.setFillColor(colors.HexColor("#0F766E"))
@@ -158,19 +158,34 @@ def build_pdf_report(scan_payload: Dict[str, object]) -> bytes:
         c.drawString(text_x, text_y - 8 * mm, _text(f"OWASP: {finding['owasp_category']}"))
         c.drawString(text_x, text_y - 12 * mm, _text(f"Code: {finding['snippet']}", 128))
         ml_fix = finding.get("ml_resolution") or ""
+        llm_fix = finding.get("llm_resolution") or ""
+        has_llm_fix = bool(llm_fix.strip()) and not llm_fix.strip().lower().startswith("llm fix unavailable")
+        effective_llm_fix = llm_fix if has_llm_fix else ""
         try:
             ml_confidence = float(finding.get("ml_confidence", 0))
         except (TypeError, ValueError):
             ml_confidence = 0.0
+        try:
+            llm_confidence = float(finding.get("llm_confidence", 0))
+        except (TypeError, ValueError):
+            llm_confidence = 0.0
         ml_ref = finding.get("ml_reference", "")
+        llm_ref = finding.get("llm_reference", "")
         rule_fix = finding.get("recommendation", "")
         ml_line = f"ML Fix ({ml_confidence:.2f}"
         if ml_ref:
             ml_line += f", {ml_ref}"
         ml_line += f"): {ml_fix or rule_fix}"
         c.drawString(text_x, text_y - 16 * mm, _text(ml_line, 128))
-        if _show_rule_fix(ml_fix, rule_fix):
-            c.drawString(text_x, text_y - 20 * mm, _text(f"Rule Fix: {rule_fix}", 128))
+
+        llm_line = f"LLM Fix ({llm_confidence:.2f}"
+        if llm_ref:
+            llm_line += f", {llm_ref}"
+        llm_line += f"): {effective_llm_fix or '-'}"
+        c.drawString(text_x, text_y - 20 * mm, _text(llm_line, 128))
+
+        if _show_rule_fix(ml_fix or effective_llm_fix, rule_fix):
+            c.drawString(text_x, text_y - 24 * mm, _text(f"Rule Fix: {rule_fix}", 128))
 
         y -= card_h + 3 * mm
 

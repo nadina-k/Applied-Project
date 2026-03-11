@@ -37,8 +37,10 @@ from .db import (
     list_scans,
     list_users,
     save_scan,
+    update_finding_llm_fix,
     update_user_role,
 )
+from .nvidia_llm import NvidiaLLMResolver
 from .pdf_report import build_pdf_report
 from .remediation_ml import load_or_train_model
 from .scanner import ScannerEngine
@@ -46,7 +48,14 @@ from .scanner import ScannerEngine
 SESSION_COOKIE = "sast_session"
 SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
 
-app_state = {"scanner": None, "catalog": None, "recommender": None, "ml_meta": None}
+app_state = {
+    "scanner": None,
+    "catalog": None,
+    "recommender": None,
+    "ml_meta": None,
+    "nvidia_llm": None,
+    "nvidia_llm_meta": {},
+}
 
 
 class AuthPayload(BaseModel):
@@ -77,6 +86,20 @@ async def lifespan(_: FastAPI):
     except Exception:
         app_state["recommender"] = None
         app_state["ml_meta"] = {"status": "unavailable"}
+
+    nvidia_llm = NvidiaLLMResolver()
+    try:
+        nvidia_llm.initialize()
+    except Exception as exc:
+        app_state["nvidia_llm"] = None
+        app_state["nvidia_llm_meta"] = {
+            "enabled": True,
+            "available": False,
+            "status": f"error: {exc}",
+        }
+    else:
+        app_state["nvidia_llm"] = nvidia_llm
+        app_state["nvidia_llm_meta"] = nvidia_llm.metadata
     yield
 
 
@@ -96,7 +119,7 @@ def _user_public(user: dict[str, object]) -> dict[str, object]:
     }
 
 
-def _set_session_cookie(response: JSONResponse, token: str) -> None:
+def _set_session_cookie(response: Response, token: str) -> None:
     response.set_cookie(
         key=SESSION_COOKIE,
         value=token,
@@ -108,7 +131,7 @@ def _set_session_cookie(response: JSONResponse, token: str) -> None:
     )
 
 
-def _clear_session_cookie(response: JSONResponse) -> None:
+def _clear_session_cookie(response: Response) -> None:
     response.delete_cookie(key=SESSION_COOKIE, path="/")
 
 
@@ -128,6 +151,29 @@ def _require_admin(current_user: dict[str, object] = Depends(_require_user)) -> 
     if role not in {ROLE_ADMIN, ROLE_SUPERADMIN}:
         raise HTTPException(status_code=403, detail="Admin access required.")
     return current_user
+
+
+def _get_available_nvidia_llm() -> NvidiaLLMResolver | None:
+    resolver = app_state.get("nvidia_llm")
+    if isinstance(resolver, NvidiaLLMResolver):
+        metadata = resolver.metadata
+        if metadata.get("available"):
+            app_state["nvidia_llm_meta"] = metadata
+            return resolver
+
+    fresh = NvidiaLLMResolver()
+    try:
+        fresh.initialize()
+    except Exception as exc:
+        app_state["nvidia_llm"] = None
+        app_state["nvidia_llm_meta"] = {"enabled": True, "available": False, "status": f"error: {exc}"}
+        return None
+
+    app_state["nvidia_llm"] = fresh
+    app_state["nvidia_llm_meta"] = fresh.metadata
+    if not fresh.metadata.get("available"):
+        return None
+    return fresh
 
 
 def infer_language(filename: str, language: Optional[str]) -> str:
@@ -371,6 +417,11 @@ async def ml_status() -> JSONResponse:
     )
 
 
+@app.get("/api/nvidia-llm/status")
+async def nvidia_llm_status() -> JSONResponse:
+    return JSONResponse({"ok": True, "metadata": app_state.get("nvidia_llm_meta", {})})
+
+
 @app.post("/api/ml/retrain")
 async def ml_retrain(current_user: dict[str, object] = Depends(_require_admin)) -> JSONResponse:
     try:
@@ -490,6 +541,62 @@ async def finding_details(scan_id: int, finding_id: int, current_user: dict[str,
     if not payload:
         raise HTTPException(status_code=404, detail="Finding not found")
     return JSONResponse(payload)
+
+
+@app.post("/api/scans/{scan_id}/findings/{finding_id}/llm-fix")
+async def generate_finding_llm_fix(
+    scan_id: int,
+    finding_id: int,
+    current_user: dict[str, object] = Depends(_require_user),
+) -> JSONResponse:
+    include_all = current_user["role"] == ROLE_SUPERADMIN
+    payload = get_finding(
+        scan_id,
+        finding_id,
+        requester_user_id=int(current_user["id"]),
+        include_all=include_all,
+    )
+    if payload is None:
+        raise HTTPException(status_code=404, detail="Finding not found")
+
+    nvidia_llm = _get_available_nvidia_llm()
+    if nvidia_llm is None:
+        meta = app_state.get("nvidia_llm_meta", {}) or {}
+        raise HTTPException(
+            status_code=503,
+            detail=f"NVIDIA LLM unavailable. {meta.get('status', 'configure NVIDIA_API_KEY first.')}",
+        )
+
+    try:
+        generated = nvidia_llm.generate_finding_fix(payload["finding"], payload["scan"])
+    except Exception as exc:
+        app_state["nvidia_llm_meta"] = nvidia_llm.metadata
+        raise HTTPException(status_code=502, detail=f"NVIDIA generation failed: {exc}") from exc
+
+    updated = update_finding_llm_fix(
+        scan_id,
+        finding_id,
+        llm_resolution=str(generated.get("llm_resolution", "")),
+        llm_confidence=float(generated.get("llm_confidence", 0)),
+        llm_reference=str(generated.get("llm_reference", "")),
+        llm_patch_excerpt=str(generated.get("llm_patch_excerpt", "")),
+        requester_user_id=int(current_user["id"]),
+        include_all=include_all,
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail="Finding not found")
+
+    app_state["nvidia_llm_meta"] = nvidia_llm.metadata
+    refreshed = get_finding(
+        scan_id,
+        finding_id,
+        requester_user_id=int(current_user["id"]),
+        include_all=include_all,
+    )
+    if refreshed is None:
+        raise HTTPException(status_code=500, detail="Generated fix but failed to reload finding.")
+
+    return JSONResponse({"ok": True, "finding": refreshed["finding"], "metadata": app_state.get("nvidia_llm_meta", {})})
 
 
 @app.get("/api/scans/{scan_id}/report.pdf")

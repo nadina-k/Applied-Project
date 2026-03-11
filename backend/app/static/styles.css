@@ -183,6 +183,10 @@ body {
   background: var(--panel-2);
 }
 
+.btn.danger {
+  background: linear-gradient(120deg, #b42318, #8e1f16);
+}
+
 .btn.loading {
   opacity: 0.85;
   pointer-events: none;
@@ -676,6 +680,22 @@ td {
   border: 1px solid color-mix(in srgb, var(--low) 36%, transparent);
   border-radius: 6px;
   padding: 3px 6px;
+}
+
+.llm-tip {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 0.76rem;
+  color: color-mix(in srgb, var(--accent-2) 82%, var(--text));
+  background: color-mix(in srgb, var(--accent-2) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-2) 35%, transparent);
+  border-radius: 6px;
+  padding: 3px 6px;
+}
+
+.llm-generate-btn {
+  margin-top: 6px;
+  font-size: 0.75rem;
 }
 
 .bottom-grid {

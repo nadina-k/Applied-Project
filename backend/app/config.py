@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATASETS_ROOT = PROJECT_ROOT / "datasets"
@@ -40,3 +41,22 @@ MAX_ZIP_MEMBER_SIZE_BYTES = 1 * 1024 * 1024
 ML_MAX_SAMPLES_PER_LANGUAGE = 2500
 ML_MAX_VOCAB = 12000
 ML_MIN_DF = 2
+
+
+def _env_flag(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+NVIDIA_LLM_ENABLED = _env_flag("NVIDIA_LLM_ENABLED", default=True)
+NVIDIA_API_BASE_URL = os.getenv("NVIDIA_API_BASE_URL", "https://integrate.api.nvidia.com/v1").rstrip("/")
+NVIDIA_API_KEY = os.getenv("NVIDIA_API_KEY", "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").strip()
+NVIDIA_MODEL = os.getenv("NVIDIA_MODEL", "qwen/qwen3-coder-480b-a35b-instruct").strip()
+NVIDIA_TIMEOUT_SECONDS = float(os.getenv("NVIDIA_TIMEOUT_SECONDS", "180"))
+NVIDIA_TEMPERATURE = float(os.getenv("NVIDIA_TEMPERATURE", "0.7"))
+NVIDIA_TOP_P = float(os.getenv("NVIDIA_TOP_P", "0.8"))
+NVIDIA_MAX_TOKENS = int(os.getenv("NVIDIA_MAX_TOKENS", "1024"))
+NVIDIA_TLS_VERIFY = _env_flag("NVIDIA_TLS_VERIFY", default=True)
+NVIDIA_TLS_ALLOW_INSECURE_FALLBACK = _env_flag("NVIDIA_TLS_ALLOW_INSECURE_FALLBACK", default=True)
